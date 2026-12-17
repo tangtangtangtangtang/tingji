@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ezpyxjlfaohvnzczlftz.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5f6fa"><title>听记 · 多人审听</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="team.css"><script defer src="player.js"></script><script defer src="api.js"></script><script defer src="publish.js"></script><script defer src="app.js"></script></head>
+<body>
+<section id="gate">
+<form id="join" class="panel" hidden>
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5748d9"/><path d="M8 17v4m5-10v14m5-18v21m5-16v11m5-8v4" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>听记<span class="sub">多人审听</span></div>
+<svg aria-hidden="true" class="signature" viewBox="0 0 320 80"><g id="soundprint"></g></svg>
+<h1>加入审听</h1><p>输入个人邀请码，进入共享曲库。</p>
+<input type="password" id="pass" placeholder="个人邀请码" aria-label="个人邀请码" autocomplete="off" required maxlength="256">
+<button class="solid">进入工作台</button></form><p id="gateMsg" role="alert">正在连接工作台…</p></section>
+<header hidden><div class="wrap bar">
+<div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#5748d9"/><path d="M8 17v4m5-10v14m5-18v21m5-16v11m5-8v4" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"/></svg>听记</div><span class="barlabel">多人审听</span>
+<div class="spacer"></div><span id="status" role="status">正在连接</span><button class="small" id="keys" data-icon="keys">快捷键</button><span id="account"></span><button class="small" id="manage" hidden>成员</button><button class="solid" id="publish" hidden>发布</button><button class="small" id="logout" hidden>退出</button>
+</div></header>
+<main class="wrap" hidden>
+<section class="title">
+<svg class="cover" viewBox="0 0 86 86" aria-hidden="true">
+<defs><linearGradient id="j" x2="1" y2=".65"><stop stop-color="#fd9684"/><stop offset=".45" stop-color="#faafc7"/><stop offset="1" stop-color="#9a88fe"/></linearGradient><clipPath id="r"><rect width="86" height="86" rx="12"/></clipPath></defs>
+<g clip-path="url(#r)"><rect width="86" height="86" fill="url(#j)"/><g fill="none" stroke="#31228b" stroke-width="2.7" transform="rotate(-32 42 42)"><ellipse cx="39" cy="43" rx="34" ry="62"/><ellipse cx="39" cy="43" rx="30" ry="55"/><ellipse cx="39" cy="43" rx="26" ry="48"/><ellipse cx="39" cy="43" rx="22" ry="41"/><ellipse cx="39" cy="43" rx="18" ry="34"/><ellipse cx="39" cy="43" rx="14" ry="27"/><ellipse cx="39" cy="43" rx="10" ry="20"/></g><path d="M62 8Q61 29 44 30Q61 31 62 51Q63 31 80 30Q63 29 62 8" fill="white"/></g></svg>
+<div class="identity"><h1><label><span id="songTitle"></span><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path d="M3 6l5 5 5-5" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><select id="song" aria-label="切换歌曲"></select></label></h1><p id="artist"></p></div>
+<div class="spacer"></div><button id="download" class="small" data-icon="download">导出批注</button>
+</section>
+<div class="grid">
+<div class="maincol">
+<section class="panel player">
+<div id="compare" role="group" aria-label="对比试听">
+<div class="channel" id="channelA"><button id="sideA" aria-label="试听 A" aria-pressed="false">A</button><select id="slotA" aria-label="选择 A 版本和音轨"></select></div>
+<div class="channel" id="channelB"><button id="sideB" aria-label="试听 B" aria-pressed="false">B</button><select id="slotB" aria-label="选择 B 版本和音轨"></select></div>
+</div>
+<div class="row trackRow"><div id="tracks" role="group" aria-label="当前版本音轨"></div><span id="swapHint" class="sub">点 A / B 对比同一段</span></div>
+<div class="row hintrow"><span id="version"></span><div class="spacer"></div><div class="zoom"><button id="zoomOut" aria-label="缩小波形" data-icon="minus"></button><button id="fit" title="显示整首">全曲</button><button id="zoomIn" aria-label="放大波形" data-icon="plus"></button></div></div>
+<div id="wave" aria-label="波形，点击定位，拖动选段" tabindex="0"><canvas id="plot"></canvas><div id="markers"></div><div id="selection" hidden><i class="handle left"></i><i class="handle right"></i></div><div id="head"></div><div id="loading">正在读取音轨…</div></div>
+<input id="scroll" type="range" min="0" max="10000" value="0" aria-label="移动波形视窗" hidden>
+<div class="row tools">
+<div class="timer"><b id="clock">00:00.00</b> <span id="length"></span></div>
+<div class="transport"><button id="back" aria-label="后退 3 秒" data-icon="back"></button><button id="play" aria-label="播放" data-icon="play" disabled></button><button id="next" aria-label="前进 3 秒" data-icon="next"></button></div>
+<div class="opts"><button id="loop" data-icon="loop" aria-pressed="false" title="循环选区（L）">循环</button><button id="speed" title="变速会改变音高，判断音色请用 1×">1×</button></div>
+</div>
+<div class="row rangebar"><span id="range" data-icon="select">拖动波形选段，点击定位</span><button id="clear" hidden>取消选段</button><div class="spacer"></div><button id="annotate" data-icon="message">写批注</button></div>
+</section>
+<section class="panel lyrics"><div class="row section-head"><h2>同步歌词</h2><span class="sub">点击歌词选中这一句</span><div class="spacer"></div><button id="follow" aria-pressed="true" data-icon="focus">跟随播放</button></div><div id="lines"></div></section>
+</div>
+<aside class="panel">
+<div class="row section-head"><h2>批注</h2><span id="count">0</span><div class="spacer"></div><select id="filter" aria-label="筛选批注"><option value="all">全部批注</option><option value="open">待处理</option><option value="done">已确认</option><option value="mine">我写的</option><option value="review">待复听</option><option value="fixed">已修复</option><option value="track">当前音轨</option></select></div>
+<form id="composer">
+<div class="row location"><span id="target">00:00.00</span><span id="who"></span></div>
+<div id="onTrack"></div>
+<textarea id="note" rows="3" maxlength="1500" placeholder="这段听起来怎么样？" aria-label="批注内容"></textarea>
+<div class="row formfoot"><button type="button" id="discard" hidden>放弃草稿</button><span class="sub" id="tip">⌘ Enter 保存</span><div class="spacer"></div><button id="save" class="solid" disabled>保存批注</button></div>
+</form>
+<div id="notice" role="alert" hidden></div>
+<div id="notes"></div>
+<div class="spots" id="spots" hidden><h3>快速复听</h3></div>
+</aside>
+</div></main>
+<dialog id="confirm"><h2>删除这条批注？</h2><p>删除后所有成员都将无法查看。删除主批注也会移除回复。</p><div class="row"><div class="spacer"></div><button id="cancelDelete" class="small">取消</button><button id="confirmDelete" class="solid">删除</button></div></dialog>
+<dialog id="shortcuts"><div class="row"><h2>审听快捷键</h2><div class="spacer"></div><button data-icon="close" aria-label="关闭" id="closeKeys"></button></div>
+<dl><dt>播放 / 暂停</dt><dd>空格</dd><dt>前后移动 3 秒</dt><dd>←　→</dd><dt>播放选区 / 循环选区</dt><dd>R　/　L</dd><dt>放大 / 缩小</dt><dd>＋　/　−</dd><dt>切换对比版本</dt><dd>A　/　B</dd><dt>切换音轨</dt><dd>1 – 9</dd><dt>写批注</dt><dd>C</dd><dt>保存批注</dt><dd>⌘ / Ctrl ＋ Enter</dd><dt>取消选段</dt><dd>Esc</dd></dl>
+<p>变速会改变音高，判断音色请用 1×。在波形上拖动选段，拖动两端微调。保存后，其他成员可以在同一段下回复。</p></dialog>
+<dialog id="discussion"><form id="replyForm"><h2 id="replyTitle"></h2><p id="quote"></p>
+<textarea id="response" rows="4" maxlength="1500" aria-label="回复内容" required></textarea>
+<div id="replyMsg" role="alert"></div><div class="row"><div class="spacer"></div><button type="button" id="cancelReply">取消</button><button class="solid" id="sendReply">保存回复</button></div></form></dialog>
+<dialog id="sharing" aria-labelledby="shareTitle">
+<div class="row"><h2 id="shareTitle">分享与成员</h2><span class="sub">仅限主持人</span><div class="spacer"></div><button id="closeManage" data-icon="close" aria-label="关闭"></button></div>
+<section><h3>歌曲链接</h3><div class="row" id="live"><input id="shareURL" readonly aria-label="歌曲网址"><button id="copyURL" class="small">复制网址</button></div><div class="sub">请单独发送个人邀请码。撤销后，该成员无法再获取新音频或查看批注。</div></section>
+<section><div class="row"><h3>成员邀请码</h3><span class="sub">每人一码，单独发送</span></div>
+<div id="people"></div>
+<div id="invite" hidden><b id="recipient"></b><div class="row"><input id="code" aria-label="新邀请码" readonly><button class="small" id="copyCode">复制邀请码</button></div></div>
+</section><div role="alert" id="adminMsg"></div></dialog>
+</body></html>

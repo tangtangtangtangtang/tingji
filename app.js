@@ -88,8 +88,15 @@ async function init(){
   history.replaceState(null,'',url);
  }
  const [project,initial]=await Promise.all([api('project'),api('comments')]);
- const {tracks,lyrics,duration}=project;
- if(!tracks.length)throw Error('这首歌暂时没有可播放的版本');
+ const {lyrics,duration}=project;
+ const labels={'混音':'完整版','干声':'干声','和声':'和声','伴奏':'伴奏'};
+ const hints={'混音':'主唱、和声与伴奏一起听','干声':'只听主唱，检查咬字和音色','和声':'只听和声与应答，部分段落留白','伴奏':'只听乐器和节奏'};
+ const tracks=Object.keys(labels).map(k=>project.tracks.find(t=>t.kind===k)).filter(Boolean)
+   .map(t=>({...t,name:labels[t.kind],note:hints[t.kind]}));
+ project.tracks=tracks;
+ const isCurrent=c=>tracks.some(t=>t.id===c.track);
+ initial.comments=initial.comments.filter(isCurrent);
+ if(!tracks.length)throw Error('这首歌暂时没有可播放的音轨');
  for(const song of songs)$('song').add(new Option(song.title+(song.artist?' · '+song.artist:''),song.id));
  $('song').value=project.id;
  $('song').onchange=()=>{
@@ -119,11 +126,9 @@ async function init(){
   }catch{alertUser('退出失败，请检查连接。')}
  };
  project.audioURL=async item=>(await api('audio/'+item.id)).url;
- project.onAudioError=e=>alertUser(e.code?e.message:'无法加载音频，请检查网络后重新点选 A 或 B。');
+ project.onAudioError=e=>alertUser(e.code?e.message:'无法加载音频，请检查网络后重新选择音轨。');
  let snapshot=initial,anchor=null,editing=null,locked=false,current=-1,follow=true,removeId=null;
- const trackName=id=>{
-  const t=tracks.find(x=>x.id===id);return t?[t.version,t.kind||t.name].filter(Boolean).join(' · '):'';
- };
+ const trackName=id=>tracks.find(t=>t.id===id)?.name||'';
  const draftKey='tingji.draft.'+user.id+'.'+project.id;
  const at=time=>{let k=-1;while(k+1<lyrics.length&&lyrics[k+1].time<=time+.00001)k++;return k};
  function metadata(track,start,end){
@@ -140,7 +145,7 @@ async function init(){
    $('target').textContent=rangeText(a);
    $('who').hidden=!a.singer;
    if($('who').textContent!==a.singer)$('who').replaceChildren(badge(a.singer));
-   const label=trackName(a.track)+(anchor?' · 已锁定位置':'');
+   const label=anchor&&a.track!==player.current?'草稿已锁定在'+trackName(a.track)+'，保存后可评价其他音轨':'正在评价 · '+trackName(a.track)+(anchor?' · 已锁定位置':'');
    if($('onTrack').textContent!==label)$('onTrack').textContent=label;
    $('save').disabled=locked||!$('note').value.trim();
    $('discard').hidden=!anchor;$('tip').hidden=!!anchor;
@@ -161,7 +166,7 @@ async function init(){
  function markers(from,view){
    $('markers').replaceChildren();
    for(const c of snapshot.comments){
-     if(c.end<from||c.start>from+view)continue;
+     if(!isCurrent(c)||c.track!==player.current||c.end<from||c.start>from+view)continue;
      const b=button('pin','',()=>jump(c));b.title=trackName(c.track)+' · '+c.text;b.setAttribute('aria-label',b.title);
      b.style.left=clamp((c.start-from)/view*100,0,99.3)+'%';
      b.style.width=Math.max(.24,(Math.min(c.end,from+view)-Math.max(c.start,from))/view*100)+'%';
@@ -170,57 +175,39 @@ async function init(){
    }
  }
  const player=makePlayer(project,clock,markers);
- const slots={A:$('slotA'),B:$('slotB')},sides=tracks.length>1?['A','B']:['A'];
- $('channelB').hidden=$('swapHint').hidden=tracks.length===1;
- for(const side of sides){
-  const select=slots[side];
-  const label=node('div','channelName');
-  label.setAttribute('aria-hidden','true');
-  label.append(node('span','trackVersion'),node('span','trackKind'));
-  select.before(label);
-  const groups=new Map();
-  for(const tr of tracks){
-   if(!groups.has(tr.version)){
-    const group=node('optgroup');group.label=tr.version;select.append(group);groups.set(tr.version,group);
-   }
-   groups.get(tr.version).append(new Option(trackName(tr.id),tr.id));
-  }
-  $('side'+side).onclick=()=>choose(select.value,side);
-  select.onchange=()=>choose(select.value,side);
+ const first=tracks[0];
+ let changeId=0;
+ for(const t of tracks){
+  const b=button('',t.name,()=>choose(t.id));
+  b.dataset.track=t.id;b.title=hints[t.kind];$('tracks').append(b);
  }
- const first=tracks[0],second=tracks.find(t=>t.version!==first.version&&t.kind===first.kind)||tracks.find(t=>t.version!==first.version)||tracks[1];
- const pair={A:first.id,B:second?.id};
- let active='A',changeId=0;
  function showTrack(id){
-  const currentTrack=tracks.find(t=>t.id===id);
-  if(!currentTrack)return;
-  for(const side of sides){
-   slots[side].value=pair[side];
-   slots[side].title=trackName(pair[side]);
-   const assigned=tracks.find(t=>t.id===pair[side]);
-   $('channel'+side).querySelector('.trackVersion').textContent=assigned.version;
-   $('channel'+side).querySelector('.trackKind').textContent=assigned.kind||assigned.name;
-   $('channel'+side).classList.toggle('selected',side===active);
-   $('side'+side).setAttribute('aria-pressed',String(side===active));
-  }
-  $('tracks').replaceChildren();
-  for(const t of tracks.filter(x=>x.version===currentTrack.version)){
-   const b=button('',t.kind||t.name,()=>choose(t.id,active));
-   b.dataset.track=t.id;b.title=t.name;b.setAttribute('aria-pressed',String(t.id===id));$('tracks').append(b);
-  }
+  const t=tracks.find(t=>t.id===id);
+  if(!t)return;
+  for(const b of $('tracks').children)b.setAttribute('aria-pressed',String(b.dataset.track===id));
+  $('harmonyCue').hidden=t.kind!=='和声'||!project.harmonyCue;
+  $('note').placeholder='这段'+t.name+'听起来怎么样？';
  }
- async function choose(id,side){
+ $('harmonyCue').onclick=()=>{
+   const c=project.harmonyCue;if(c)player.go(c.start,c.end,true);
+ };
+ async function choose(id){
   if(!tracks.some(t=>t.id===id))return false;
+  if(locked)return false;
   const key=++changeId;
-  const previous={...pair},before=active;
-  const assigned=sides.find(s=>pair[s]===id);
-  active=side||assigned||active;
-  if(assigned&&assigned!==active)pair[assigned]=pair[active];
-  pair[active]=id;
+  if(anchor&&!editing&&!$('note').value.trim())discard();
+  $('tracks').setAttribute('aria-busy','true');
+  $('composer').inert=true;
   const ok=await player.load(id);
   if(key!==changeId)return false;
-  if(!ok){Object.assign(pair,previous);active=before}
-  showTrack(player.current||pair[active]);renderNotes();
+  $('composer').inert=false;
+  $('tracks').setAttribute('aria-busy','false');
+  showTrack(player.current||id);
+  if(ok&&anchor&&anchor.track!==id){
+   $('note').placeholder='当前草稿仍属于'+trackName(anchor.track);
+   $('onTrack').textContent='草稿已锁定在'+trackName(anchor.track)+'，保存后可评价其他音轨';
+  }
+  renderNotes();updateAnchor();
   return ok;
  }
  showTrack(first.id);
@@ -277,12 +264,14 @@ async function init(){
   $('confirm').querySelector('h2').textContent=r?'删除这条回复？':'删除整条讨论？';$('confirm').showModal();
  }
  function renderNotes(){
-   const filter=$('filter').value,all=snapshot.comments;
+   const filter=$('filter').value,all=snapshot.comments.filter(isCurrent);
    $('count').textContent=all.length;$('notes').replaceChildren();
    const chosen=all.filter(c=>filter==='all'||filter===c.status||(filter==='mine'&&c.author===user.id)||(filter==='done'&&c.resolved)||(filter==='track'&&c.track===player.current)).sort((a,b)=>a.start-b.start);
+   $('count').textContent=chosen.length;
+   $('notesTitle').textContent=filter==='track'&&player.current?trackName(player.current)+'批注':'批注';
    if(!chosen.length){
     const box=node('div','empty');
-    box.append(icon('message'),node('b','',all.length?'没有匹配的批注':'还没有批注'),node('span','',all.length?'试试其他筛选条件':'拖选波形，记下想调整的地方'));
+    box.append(icon('message'),node('b','',filter==='track'?'这条音轨还没有批注':all.length?'没有匹配的批注':'还没有批注'),node('span','',filter!=='track'&&all.length?'试试其他筛选条件':'拖选波形，记下想调整的地方'));
     $('notes').append(box);
    }
    for(const c of chosen){
@@ -339,16 +328,16 @@ async function init(){
    if(await commit(target)&&target.action==='delete'&&editing?.id===target.id)discard();
  };
  $('composer').onsubmit=async e=>{
-   e.preventDefault();const text=$('note').value.trim();if(!text||!player.current||locked)return;
+   e.preventDefault();const text=$('note').value.trim();if(!text||!player.current||locked||$('composer').inert)return;
    if(editing&&!snapshot.comments.some(c=>c.id===editing.id&&c.updatedAt===editing.updatedAt)){
     const {track,start,end,singer,lyric}=anchor;anchor={track,start,end,singer,lyric};editing=null;stash();updateAnchor();
     alertUser('原批注已变化，保留了你的草稿。再次保存会新增一条。');return;
    }
    const data=editing?{action:'edit',id:editing.id,updatedAt:editing.updatedAt,text}:{...anchor||capture(),action:'create',text};
-   if(await commit(data)){discard();$('note').blur();$('filter').value='all';renderNotes()}
+   if(await commit(data)){discard();$('note').blur();$('filter').value=data.track&&data.track!==player.current?'all':'track';renderNotes()}
  };
  $('download').onclick=()=>{
-   const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({song:project.id,title:project.title,tracks:tracks.map(({id,name,version,kind})=>({id,name,version,kind})),...snapshot},null,2)],{type:'application/json'}));
+   const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({song:project.id,title:project.title,tracks:tracks.map(({id,name})=>({id,name})),...snapshot},null,2)],{type:'application/json'}));
    a.download=project.title+'-审听批注.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  };
  $('keys').onclick=()=>$('shortcuts').showModal();$('closeKeys').onclick=()=>$('shortcuts').close();
@@ -357,8 +346,8 @@ async function init(){
   if(e.target===$('note')&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('composer').requestSubmit();return}
   if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.target.matches('input,textarea,select')||!player.current)return;
   const k=e.key.toLowerCase();
-  const actions={a:()=>choose(pair.A,'A'),b:()=>pair.B&&choose(pair.B,'B'),' ':player.toggle,l:player.cycle,r:player.replay,c:write,escape:()=>$('clear').click(),arrowleft:()=>player.move(-3),arrowright:()=>player.move(3),'+':()=>player.zoom(.5),'=':()=>player.zoom(.5),'-':()=>player.zoom(2)};
-  if(actions[k]){e.preventDefault();actions[k]()}else if(/^[1-9]$/.test(k)&&tracks[+k-1])choose(tracks[+k-1].id);
+  const actions={' ':player.toggle,l:player.cycle,r:player.replay,c:write,escape:()=>$('clear').click(),arrowleft:()=>player.move(-3),arrowright:()=>player.move(3),'+':()=>player.zoom(.5),'=':()=>player.zoom(.5),'-':()=>player.zoom(2)};
+  if(actions[k]){e.preventDefault();actions[k]()}else if(/^[1-4]$/.test(k)&&tracks[+k-1])choose(tracks[+k-1].id);
  });
  let syncing=false;
  async function sync(){

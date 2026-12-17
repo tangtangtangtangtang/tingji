@@ -134,7 +134,7 @@ function makePlayer(project,onChange,onView){
      }
      if(key!==request)return false;
      track=id;peaks=cache.get(id).pk;
-     if(cache.size>3)cache.delete([...cache.keys()].find(k=>k!==id&&k!==$('slotA').value&&k!==$('slotB').value));
+     if(cache.size>4)cache.delete([...cache.keys()].find(k=>k!==id));
      $('version').textContent=item.note||item.name;
      $('loading').hidden=true;busy=false;$('play').disabled=false;draw();update();if(resumeLoad)start();return true;
    }catch(e){

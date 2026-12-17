@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ezpyxjlfaohvnzczlftz.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5f6fa"><title>听记 · 多人审听</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="team.css"><script defer src="player.js"></script><script defer src="api.js"></script><script defer src="publish.js"></script><script defer src="app.js"></script></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=four1">
+<link rel="stylesheet" href="team.css?v=four1"><script defer src="player.js?v=four1"></script><script defer src="api.js?v=four1"></script><script defer src="publish.js?v=four1"></script><script defer src="app.js?v=four1"></script></head>
 <body>
 <section id="gate">
 <form id="join" class="panel" hidden>
@@ -28,12 +28,8 @@
 <div class="grid">
 <div class="maincol">
 <section class="panel player">
-<div id="compare" role="group" aria-label="对比试听">
-<div class="channel" id="channelA"><button id="sideA" aria-label="试听 A" aria-pressed="false">A</button><select id="slotA" aria-label="选择 A 版本和音轨"></select></div>
-<div class="channel" id="channelB"><button id="sideB" aria-label="试听 B" aria-pressed="false">B</button><select id="slotB" aria-label="选择 B 版本和音轨"></select></div>
-</div>
-<div class="row trackRow"><div id="tracks" role="group" aria-label="当前版本音轨"></div><span id="swapHint" class="sub">点 A / B 对比同一段</span></div>
-<div class="row hintrow"><span id="version"></span><div class="spacer"></div><div class="zoom"><button id="zoomOut" aria-label="缩小波形" data-icon="minus"></button><button id="fit" title="显示整首">全曲</button><button id="zoomIn" aria-label="放大波形" data-icon="plus"></button></div></div>
+<div id="tracks" role="group" aria-label="选择试听音轨"></div>
+<div class="row hintrow"><span id="version"></span><button class="cue" id="harmonyCue" hidden>听副歌</button><div class="spacer"></div><div class="zoom"><button id="zoomOut" aria-label="缩小波形" data-icon="minus"></button><button id="fit" title="显示整首">全曲</button><button id="zoomIn" aria-label="放大波形" data-icon="plus"></button></div></div>
 <div id="wave" aria-label="波形，点击定位，拖动选段" tabindex="0"><canvas id="plot"></canvas><div id="markers"></div><div id="selection" hidden><i class="handle left"></i><i class="handle right"></i></div><div id="head"></div><div id="loading">正在读取音轨…</div></div>
 <input id="scroll" type="range" min="0" max="10000" value="0" aria-label="移动波形视窗" hidden>
 <div class="row tools">
@@ -46,7 +42,7 @@
 <section class="panel lyrics"><div class="row section-head"><h2>同步歌词</h2><span class="sub">点击歌词选中这一句</span><div class="spacer"></div><button id="follow" aria-pressed="true" data-icon="focus">跟随播放</button></div><div id="lines"></div></section>
 </div>
 <aside class="panel">
-<div class="row section-head"><h2>批注</h2><span id="count">0</span><div class="spacer"></div><select id="filter" aria-label="筛选批注"><option value="all">全部批注</option><option value="open">待处理</option><option value="done">已确认</option><option value="mine">我写的</option><option value="review">待复听</option><option value="fixed">已修复</option><option value="track">当前音轨</option></select></div>
+<div class="row section-head"><h2 id="notesTitle">批注</h2><span id="count">0</span><div class="spacer"></div><select id="filter" aria-label="筛选批注"><option value="track">当前音轨</option><option value="all">全部批注</option><option value="open">待处理</option><option value="done">已确认</option><option value="mine">我写的</option><option value="review">待复听</option><option value="fixed">已修复</option></select></div>
 <form id="composer">
 <div class="row location"><span id="target">00:00.00</span><span id="who"></span></div>
 <div id="onTrack"></div>
@@ -60,7 +56,7 @@
 </div></main>
 <dialog id="confirm"><h2>删除这条批注？</h2><p>删除后所有成员都将无法查看。删除主批注也会移除回复。</p><div class="row"><div class="spacer"></div><button id="cancelDelete" class="small">取消</button><button id="confirmDelete" class="solid">删除</button></div></dialog>
 <dialog id="shortcuts"><div class="row"><h2>审听快捷键</h2><div class="spacer"></div><button data-icon="close" aria-label="关闭" id="closeKeys"></button></div>
-<dl><dt>播放 / 暂停</dt><dd>空格</dd><dt>前后移动 3 秒</dt><dd>←　→</dd><dt>播放选区 / 循环选区</dt><dd>R　/　L</dd><dt>放大 / 缩小</dt><dd>＋　/　−</dd><dt>切换对比版本</dt><dd>A　/　B</dd><dt>切换音轨</dt><dd>1 – 9</dd><dt>写批注</dt><dd>C</dd><dt>保存批注</dt><dd>⌘ / Ctrl ＋ Enter</dd><dt>取消选段</dt><dd>Esc</dd></dl>
+<dl><dt>播放 / 暂停</dt><dd>空格</dd><dt>前后移动 3 秒</dt><dd>←　→</dd><dt>播放选区 / 循环选区</dt><dd>R　/　L</dd><dt>放大 / 缩小</dt><dd>＋　/　−</dd><dt>切换音轨</dt><dd>1 – 4</dd><dt>写批注</dt><dd>C</dd><dt>保存批注</dt><dd>⌘ / Ctrl ＋ Enter</dd><dt>取消选段</dt><dd>Esc</dd></dl>
 <p>变速会改变音高，判断音色请用 1×。在波形上拖动选段，拖动两端微调。保存后，其他成员可以在同一段下回复。</p></dialog>
 <dialog id="discussion"><form id="replyForm"><h2 id="replyTitle"></h2><p id="quote"></p>
 <textarea id="response" rows="4" maxlength="1500" aria-label="回复内容" required></textarea>

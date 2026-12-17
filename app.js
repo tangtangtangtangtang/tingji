@@ -17,7 +17,7 @@ function drawSignature(){
 function setupSharing(project){
  let mutation=false;
  const message=t=>$('adminMsg').textContent=t;
- const share=new URL(location.href);share.hash='';share.search='';share.searchParams.set('song',project.id);$('shareURL').value=share.href;
+ const share=new URL(location.href);share.hash='';share.search='';share.searchParams.set('song',project.id);if(project.edition&&project.editions[0].id!==project.edition)share.searchParams.set('edition',project.edition);$('shareURL').value=share.href;
  async function refresh(){
   const {members}=await api('admin');
   $('people').replaceChildren();
@@ -87,7 +87,37 @@ async function init(){
   url.searchParams.set('song',songs[0].id);
   history.replaceState(null,'',url);
  }
- const [project,initial]=await Promise.all([api('project'),api('comments')]);
+ let project;
+ try{project=await api('project')}catch(e){
+  if(e.code===404&&new URLSearchParams(location.search).has('edition')){
+   const u=new URL(location.href);u.searchParams.delete('edition');location.replace(u);return
+  }
+  throw e;
+ }
+ const initial=await api('comments');
+ const versions=project.editions||[],isLatest=!versions.length||versions[0].id===project.edition;
+ const switchKey='tingji.listen.'+user.id+'.'+project.id;
+ const formatDate=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ for(const [i,v] of versions.entries()){
+  const when=v.publishedAt?' · '+formatDate.format(new Date(v.publishedAt)).replace(/^\d{4}\//,''):'';
+  $('edition').add(new Option((i===0?'最新 · ':'')+v.label+when,v.id));
+ }
+ if(versions.length){
+  $('editionBar').hidden=false;$('edition').value=project.edition;
+  const release=versions.find(v=>v.id===project.edition);
+  if(release?.publishedAt)$('edition').title=release.label+' · '+formatDate.format(new Date(release.publishedAt))+'（北京时间）';
+  $('editionHint').textContent=isLatest?'批注按版本保存':'正在听历史版本';
+  $('editionBar').classList.toggle('past',!isLatest);
+  $('edition').onchange=()=>{
+   if(locked){$('edition').value=project.edition;return}
+   player.pause();
+   const url=new URL(location.href),id=$('edition').value;
+   if(id===versions[0].id)url.searchParams.delete('edition');else url.searchParams.set('edition',id);
+   const kind=tracks.find(t=>t.id===player.current)?.kind;
+   try{sessionStorage.setItem(switchKey,JSON.stringify({id,kind,at:player.now(),range:player.selection,loop:$('loop').getAttribute('aria-pressed')==='true'}))}catch{}
+   location.assign(url);
+  };
+ }
  const {lyrics,duration}=project;
  const labels={'混音':'完整版','干声':'干声','和声':'和声','伴奏':'伴奏'};
  const hints={'混音':'主唱、和声与伴奏一起听','干声':'只听主唱，检查咬字和音色','和声':'只听和声与应答，部分段落留白','伴奏':'只听乐器和节奏'};
@@ -102,7 +132,7 @@ async function init(){
  $('song').onchange=()=>{
   if(locked){$('song').value=project.id;return}
   const next=new URL(location.href);
-  next.searchParams.set('song',$('song').value);
+  next.searchParams.set('song',$('song').value);next.searchParams.delete('edition');
   $('song').value=project.id;
   location.assign(next);
  };
@@ -113,7 +143,7 @@ async function init(){
  $('account').textContent=user.name;
  if(user.admin){
   setupSharing(project);
-  $('publish').hidden=false;
+  $('publish').hidden=!isLatest;
   $('publish').onclick=()=>{player.pause();openPublish(project)};
  }
  $('logout').hidden=false;
@@ -129,7 +159,7 @@ async function init(){
  project.onAudioError=e=>alertUser(e.code?e.message:'无法加载音频，请检查网络后重新选择音轨。');
  let snapshot=initial,anchor=null,editing=null,locked=false,current=-1,follow=true,removeId=null;
  const trackName=id=>tracks.find(t=>t.id===id)?.name||'';
- const draftKey='tingji.draft.'+user.id+'.'+project.id;
+ const draftKey='tingji.draft.'+user.id+'.'+project.id+(project.edition&&project.edition!=='base'?'.'+project.edition:'');
  const at=time=>{let k=-1;while(k+1<lyrics.length&&lyrics[k+1].time<=time+.00001)k++;return k};
  function metadata(track,start,end){
   start=clamp(Math.round(start*1000)/1000,0,duration);end=clamp(Math.round(end*1000)/1000,start,duration);
@@ -439,8 +469,8 @@ async function init(){
    if(await commit(data)){discard();$('note').blur();$('filter').value=data.track&&data.track!==player.current?'all':'track';renderNotes()}
  };
  $('download').onclick=()=>{
-   const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({song:project.id,title:project.title,tracks:tracks.map(({id,name})=>({id,name})),...snapshot},null,2)],{type:'application/json'}));
-   a.download=project.title+'-审听批注.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+   const a=node('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({song:project.id,title:project.title,edition:versions.find(v=>v.id===project.edition),tracks:tracks.map(({id,name})=>({id,name})),...snapshot},null,2)],{type:'application/json'}));
+   a.download=project.title+'-'+(versions.find(v=>v.id===project.edition)?.label||'当前版')+'-审听批注.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  };
  $('keys').onclick=()=>$('shortcuts').showModal();$('closeKeys').onclick=()=>$('shortcuts').close();
  document.addEventListener('keydown',e=>{
@@ -467,7 +497,14 @@ async function init(){
  let draft;try{draft=JSON.parse(sessionStorage.getItem(draftKey))}catch{}
  if(draft?.text&&tracks.some(x=>x.id===draft.anchor?.track)){anchor=draft.anchor;editing=draft.editing;$('note').value=draft.text}
  renderNotes();status('已同步',true);
- await choose(anchor?.track||first.id);if(anchor&&player.current)player.go(anchor.start,anchor.end);
+ let restore;
+ try{restore=JSON.parse(sessionStorage.getItem(switchKey));sessionStorage.removeItem(switchKey)}catch{}
+ if(!restore||restore.id!==project.edition)restore=null;
+ await choose(anchor?.track||tracks.find(t=>t.kind===restore?.kind)?.id||first.id);
+ if(anchor&&player.current)player.go(anchor.start,anchor.end);
+ else if(restore&&player.current){
+  const r=restore.range;player.go(r?.start??restore.at,r?.end??restore.at,false,restore.loop);
+ }
  updateAnchor();reveal(current);
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

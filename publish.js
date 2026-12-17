@@ -26,7 +26,8 @@
  <div id="newSongFields" hidden><label>歌名<input id="pubTitle" maxlength="100" placeholder="输入新歌名"></label>
  <label>演唱者（选填）<input id="pubArtist" maxlength="200" placeholder="可填写多位演唱者"></label></div>
  <label>音轨<select id="pubKind"><option value="混音">完整版</option><option>干声</option><option>和声</option><option>伴奏</option></select></label>
- <p class="sub">同类音轨更新后，听众只看到最新音频。旧音频及批注保留在后台。</p>
+ <p class="sub">每次发布都会创建独立版本。未更换的音轨沿用上一版，批注从空白开始。</p>
+ <label>版本名称（选填）<input id="pubLabel" maxlength="40" placeholder="例如 第一轮修复"></label>
  <label>更新说明（选填）<input id="pubNote" maxlength="300" placeholder="这次改了哪些地方？"></label>
  <label>试听音频<input id="pubFile" type="file" accept=".mp3,audio/mpeg" required></label>
  <div class="sub" id="pubHint"></div>
@@ -42,7 +43,7 @@
  window.openPublish=project=>{
   const form=get('publisher'),msg=get('pubMsg'),mode=get('pubMode');
   form.reset();msg.textContent='';
-  mode.options[0].textContent='更新音轨 · '+project.title;
+  mode.options[0].textContent='发布新版 · '+project.title;
   mode.onchange=()=>{
    const add=mode.value==='new';
    get('newSongFields').hidden=!add;get('pubTitle').required=add;
@@ -53,13 +54,13 @@
    e.preventDefault();if(busy)return;
    const file=get('pubFile').files[0],lrc=get('pubLyrics').files[0];
    const val=id=>get(id).value.trim();
-   const b={newSong:mode.value==='new',title:val('pubTitle'),artist:val('pubArtist'),kind:val('pubKind'),version:new Date().toISOString(),note:val('pubNote')};
+   const b={newSong:mode.value==='new',title:val('pubTitle'),artist:val('pubArtist'),kind:val('pubKind'),label:val('pubLabel'),version:new Date().toISOString(),note:val('pubNote')};
    let ctx;
    try{
     if(b.newSong&&!b.title)throw Error('请填写歌名。');
-    if(!b.newSong&&project.tracks.some(t=>t.kind===b.kind)&&!confirm('确定更新这条音轨？旧音频及其批注将保留在后台。'))return;
+    if(!b.newSong&&project.tracks.some(t=>t.kind===b.kind)&&!confirm('确定发布新版本？原音频和批注可切回旧版查看。'))return;
     if(!file||!file.name.toLowerCase().endsWith('.mp3')||file.size>25000000)throw Error('请选择不超过 25 MB 的 MP3。');
-    if(lrc&&!b.newSong&&project.lyrics.length&&!confirm('导入新歌词将更新当前歌曲所有音轨的同步歌词。继续吗？'))return;
+    if(lrc&&!b.newSong&&project.lyrics.length&&!confirm('导入新歌词将更新新版本所有音轨的同步歌词。继续吗？'))return;
     busy=true;for(const field of form.elements)field.disabled=true;
     msg.textContent='正在检查音频与时间轴…';
     ctx=new AudioContext({sampleRate:44100});
@@ -74,7 +75,7 @@
     if(!r.ok)throw Error('上传失败，请检查网络或存储空间。');
     msg.textContent='正在更新曲库…';
     const result=await api('publish',{...b,file:sign.file});
-    const next=new URL(location.href);next.searchParams.set('song',result.id);location.assign(next);
+    const next=new URL(location.href);next.searchParams.set('song',result.id);next.searchParams.delete('edition');location.assign(next);
    }catch(e){msg.textContent=e.name==='EncodingError'?'无法解码，请确认所选文件为可播放的 MP3。':e.message}
    finally{ctx?.close();busy=false;for(const field of form.elements)field.disabled=false}
   };

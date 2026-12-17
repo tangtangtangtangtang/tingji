@@ -3,8 +3,8 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ezpyxjlfaohvnzczlftz.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'self'; object-src 'none'">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#f5f6fa"><title>听记 · 多人审听</title>
-<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=bubbles1">
-<link rel="stylesheet" href="team.css?v=bubbles1"><script defer src="player.js?v=bubbles1"></script><script defer src="api.js?v=bubbles1"></script><script defer src="publish.js?v=bubbles1"></script><script defer src="app.js?v=bubbles1"></script></head>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css?v=editions1">
+<link rel="stylesheet" href="team.css?v=editions1"><script defer src="player.js?v=editions1"></script><script defer src="api.js?v=editions1"></script><script defer src="publish.js?v=editions1"></script><script defer src="app.js?v=editions1"></script></head>
 <body>
 <section id="gate">
 <form id="join" class="panel" hidden>
@@ -28,6 +28,7 @@
 <div class="grid">
 <div class="maincol">
 <section class="panel player">
+<label id="editionBar" hidden><span>版本</span><select id="edition" aria-label="选择审听版本"></select><span id="editionHint"></span></label>
 <div id="tracks" role="group" aria-label="选择试听音轨"></div>
 <div class="row hintrow"><span id="version"></span><button class="cue" id="harmonyCue" hidden>听副歌</button><div class="spacer"></div><button id="bubbleToggle" aria-pressed="true" aria-controls="bubbles" data-icon="message">批注气泡</button><div class="zoom"><button id="zoomOut" aria-label="缩小波形" data-icon="minus"></button><button id="fit" title="显示整首">全曲</button><button id="zoomIn" aria-label="放大波形" data-icon="plus"></button></div></div>
 <div id="wave" aria-label="波形，点击定位，拖动选段" tabindex="0"><canvas id="plot"></canvas><div id="markers"></div><div id="selection" hidden><i class="handle left"></i><i class="handle right"></i></div><div id="head"></div><div id="loading">正在读取音轨…</div></div>

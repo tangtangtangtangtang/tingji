@@ -163,16 +163,110 @@ async function init(){
    if(track!==lastTrack){lastTrack=track;showTrack(track);renderNotes()}
    if(!anchor)updateAnchor();
  }
+ // Bubble preferences are local to the listener. The waveform keeps its own drag surface.
+ const bubbleKey='tingji.bubbles.'+user.id,folded=new Set(),picked=new Map();
+ const toggle=$('bubbleToggle'),rail=$('bubbles'),detail=$('bubbleDetail');
+ let enabled=true,detailId=null;
+ try{enabled=localStorage.getItem(bubbleKey)!=='off'}catch{}
+ function syncToggle(){
+   toggle.setAttribute('aria-pressed',String(enabled));
+   toggle.title=enabled?'隐藏批注气泡，保留时间标记':'显示批注气泡';
+ }
+ syncToggle();
+ toggle.onclick=()=>{
+   enabled=!enabled;syncToggle();
+   try{localStorage.setItem(bubbleKey,enabled?'on':'off')}catch{}
+   markers(...player.view());
+ };
+ $('bubbleClose').onclick=()=>detail.close();
+ detail.onclose=()=>{detailId=null};
+ function showThread(c){
+   detailId=c.id;
+   const thread=$('bubbleThread');
+   thread.replaceChildren(node('div','sub',trackName(c.track)+' · '+rangeText(c)+' · '+stages[c.status]));
+   for(const item of [c,...c.replies]){
+     const row=node('div',item===c?'':'answer');
+     row.append(badge(item.authorName),node('p','',item.text));thread.append(row);
+   }
+   $('bubbleReplay').onclick=()=>{detail.close();jump(c)};
+   $('bubbleReply').onclick=()=>{detail.close();respond(c)};
+   if(!detail.open){detail.showModal();thread.scrollTop=0}
+ }
+ function pick(c,expand=true){
+   if(expand)folded.delete(c.id);
+   picked.set(c.id,performance.now());
+   markers(...player.view());
+ }
+ function bubbles(items){
+   rail.replaceChildren();rail.hidden=!enabled||!items.length;
+   if(rail.hidden)return;
+   const width=rail.clientWidth;
+   if(!width)return;
+   // Each cell can hold one readable card. Close timestamps share paging controls.
+   const cells=Math.max(1,Math.floor((width+10)/224)),span=width/cells;
+   const groups=Array.from({length:cells},()=>[]);
+   for(const item of items)groups[Math.min(cells-1,Math.floor(item.x*cells))].push(item);
+   for(const [cell,group] of groups.entries()){
+     if(!group.length)continue;
+     const i=group.reduce((best,{c},n)=>(picked.get(c.id)||0)>(picked.get(group[best].c.id)||0)?n:best,0);
+     const {c,x}=group[i],compact=folded.has(c.id),many=group.length>1;
+     const card=node('div','bubble'+(compact?' compact':'')+(c.resolved?' done':''));
+     const w=Math.min(span-(cells===1?0:10),compact?(many?190:98):many?276:236);
+     const gap=cells===1?0:5;
+     const left=clamp(x*width-w/2,cell*span+gap,(cell+1)*span-w-gap);
+     card.style.width=w+'px';card.style.left=left+'px';
+     card.style.setProperty('--tip',clamp(x*width-left,10,w-10)+'px');
+     const row=node('div','row');
+     function control(cls,text,title,action,symbol){
+       const b=button(cls,text,action);b.title=title;b.setAttribute('aria-label',title);
+       if(symbol)b.prepend(icon(symbol));
+       row.append(b);return b;
+     }
+     function selectBubble(target,focus,expand=false){
+       pick(target,expand);rail.querySelector('[data-cell="'+cell+'"] .'+focus)?.focus({preventScroll:true});
+     }
+     const stamp=timecode(c.start,false);
+     if(compact){
+       control('bubble-chip',stamp,'展开 '+c.authorName+' 的批注',()=>selectBubble(c,'bubble-fold',true),'message');
+     }else{
+       control('bubble-play',stamp,'复听 '+rangeText(c),()=>jump(c),'play');
+       row.append(node('strong','',c.authorName));
+     }
+     row.append(node('div','spacer'));
+     if(many){
+       const turn=(d,cls)=>selectBubble(group[(i+d+group.length)%group.length].c,cls);
+       control('bubble-prev','‹','上一条批注',()=>turn(-1,'bubble-prev'));
+       row.append(node('span','bubble-page',(i+1)+'/'+group.length));
+       control('bubble-next','›','下一条批注',()=>turn(1,'bubble-next'));
+     }
+     if(!compact)control('bubble-fold','','收起这条批注',()=>{
+       folded.add(c.id);markers(...player.view());
+       rail.querySelector('[data-cell="'+cell+'"] .bubble-chip')?.focus({preventScroll:true});
+     },'minus');
+     card.dataset.cell=cell;card.append(row);
+     if(!compact){
+       const text=button('bubble-text',c.text,()=>showThread(c));
+       text.title='查看全文和回复';text.setAttribute('aria-label',c.text+'，查看全文和回复');
+       card.append(text);
+     }
+     rail.append(card);
+   }
+ }
  function markers(from,view){
    $('markers').replaceChildren();
+   const items=[];
    for(const c of snapshot.comments){
      if(!isCurrent(c)||c.track!==player.current||c.end<from||c.start>from+view)continue;
-     const b=button('pin','',()=>jump(c));b.title=trackName(c.track)+' · '+c.text;b.setAttribute('aria-label',b.title);
-     b.style.left=clamp((c.start-from)/view*100,0,99.3)+'%';
-     b.style.width=Math.max(.24,(Math.min(c.end,from+view)-Math.max(c.start,from))/view*100)+'%';
+     const start=Math.max(c.start,from),end=Math.min(c.end,from+view);
+     items.push({c,x:clamp(((start+end)/2-from)/view,0,1)});
+     const b=button('pin','',()=>jump(c));
+     b.title=c.authorName+' · '+c.text;b.setAttribute('aria-label',b.title);
+     b.style.left='min('+((start-from)/view*100)+'%, calc(100% - 5px))';
+     b.style.width=Math.max(.24,(end-start)/view*100)+'%';
      if(c.resolved)b.style.background='#62ae9a';
      $('markers').append(b);
    }
+   bubbles(items.sort((a,b)=>a.x-b.x));
  }
  const player=makePlayer(project,clock,markers);
  const first=tracks[0];
@@ -197,10 +291,10 @@ async function init(){
   const key=++changeId;
   if(anchor&&!editing&&!$('note').value.trim())discard();
   $('tracks').setAttribute('aria-busy','true');
-  $('composer').inert=true;
+  $('composer').inert=true;rail.inert=true;
   const ok=await player.load(id);
   if(key!==changeId)return false;
-  $('composer').inert=false;
+  $('composer').inert=false;rail.inert=false;
   $('tracks').setAttribute('aria-busy','false');
   showTrack(player.current||id);
   if(ok&&anchor&&anchor.track!==id){
@@ -229,6 +323,7 @@ async function init(){
  async function jump(c){
    player.pause();
    if(c.track!==player.current&&!(await choose(c.track)))return;
+   if(enabled)pick(c);
    setFollow(true);player.go(c.start,c.end,true);reveal(at(c.start));
  }
  function stash(){
@@ -265,6 +360,7 @@ async function init(){
  }
  function renderNotes(){
    const filter=$('filter').value,all=snapshot.comments.filter(isCurrent);
+   if(detail.open){const c=all.find(item=>item.id===detailId);if(c)showThread(c);else detail.close()}
    $('count').textContent=all.length;$('notes').replaceChildren();
    const chosen=all.filter(c=>filter==='all'||filter===c.status||(filter==='mine'&&c.author===user.id)||(filter==='done'&&c.resolved)||(filter==='track'&&c.track===player.current)).sort((a,b)=>a.start-b.start);
    $('count').textContent=chosen.length;
@@ -307,7 +403,13 @@ async function init(){
    if(locked)return false;
    locked=true;$('note').readOnly=true;$('discard').disabled=true;updateAnchor();status('保存中');alertUser('');
    try{
-    snapshot=await api('comments',change);renderNotes();status('已同步',true);return true;
+    const next=await api('comments',change);
+    if(change.action==='create'||change.action==='edit'){
+      const saved=change.action==='edit'?next.comments.find(c=>c.id===change.id):
+        next.comments.findLast(c=>c.author===user.id&&c.track===change.track&&c.start===change.start&&c.text===change.text);
+      if(saved){folded.delete(saved.id);picked.set(saved.id,performance.now())}
+    }
+    snapshot=next;renderNotes();status('已同步',true);return true;
    }catch(e){
     if(e.code===409){snapshot=e.data;renderNotes();status('已同步',true);alertUser('这条讨论有变化，请核对新版。你的草稿仍在。')}
     else{status('保存失败');alertUser(e.code?e.message:'请检查网络，草稿已保留。')}
@@ -345,6 +447,7 @@ async function init(){
   if(document.querySelector('dialog[open]'))return;
   if(e.target===$('note')&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();$('composer').requestSubmit();return}
   if(e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.target.matches('input,textarea,select')||!player.current)return;
+  if(e.key===' '&&e.target.closest('#bubbles, #bubbleToggle'))return;
   const k=e.key.toLowerCase();
   const actions={' ':player.toggle,l:player.cycle,r:player.replay,c:write,escape:()=>$('clear').click(),arrowleft:()=>player.move(-3),arrowright:()=>player.move(3),'+':()=>player.zoom(.5),'=':()=>player.zoom(.5),'-':()=>player.zoom(2)};
   if(actions[k]){e.preventDefault();actions[k]()}else if(/^[1-4]$/.test(k)&&tracks[+k-1])choose(tracks[+k-1].id);
